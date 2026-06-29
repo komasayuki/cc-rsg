@@ -1,6 +1,6 @@
 # Outline-mode "overview table" mapping per language
 
-A catalogue of Layer 1 (always-fully-enumerated tables) used by cc-rsg's **outline mode**. For each language / framework, this document defines which abstractions to list as tables and which ripgrep patterns enumerate them exhaustively.
+A catalogue of Layer 1 (always-fully-enumerated tables) used by codex-rsg's **outline mode**. For each language / framework, this document defines which abstractions to list as tables and which ripgrep patterns enumerate them exhaustively.
 
 ## Common policy
 
@@ -20,7 +20,7 @@ These 5 tables exist as **abstractions in every language and framework** and for
 
 | Marker | Meaning | Grounding evidence |
 |---|---|---|
-| 🟢 **VERIFIED** | Confirmed the real code by reading it with the Read tool | The file appears in the read history |
+| 🟢 **VERIFIED** | Confirmed the real code by reading it | The file appears in the read history |
 | 🟡 **INFERRED** | **Mechanically extracted** via ripgrep / imports / naming convention | The `rg` hit line can be cited as `[REF: path:Lstart-Lend]` |
 | 🔴 **ASSUMED** | Inferred from framework "typical behaviour" (code unread) | Needs SME confirmation; pair with `[ASK SME]` marker |
 

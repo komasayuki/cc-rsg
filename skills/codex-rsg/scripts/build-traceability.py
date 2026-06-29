@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-cc-rsg build-traceability.py
+codex-rsg build-traceability.py
 
-Reads `.cc-rsg/trace.json` and auto-generates a human-readable
+Reads `.codex-rsg/trace.json` and auto-generates a human-readable
 `final/traceability.md` (or `drafts/traceability.md`).
 
 Produces:
@@ -14,7 +14,7 @@ so the user can see everything in a single Markdown file. Never write it
 by hand.
 
 Usage:
-    python build-traceability.py --cc-rsg-dir .cc-rsg --output-dir final
+    python build-traceability.py --codex-rsg-dir .codex-rsg --output-dir final
 """
 
 from __future__ import annotations
@@ -28,8 +28,8 @@ from pathlib import Path
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="cc-rsg traceability.md generator")
-    parser.add_argument("--cc-rsg-dir", default=".cc-rsg")
+    parser = argparse.ArgumentParser(description="codex-rsg traceability.md generator")
+    parser.add_argument("--codex-rsg-dir", default=".codex-rsg")
     parser.add_argument(
         "--output-dir",
         default="final",
@@ -38,8 +38,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    cc_rsg = Path(args.cc_rsg_dir)
-    trace_path = cc_rsg / "trace.json"
+    codex_rsg = Path(args.codex_rsg_dir)
+    trace_path = codex_rsg / "trace.json"
     if not trace_path.exists():
         print(
             f"ERROR: {trace_path} not found. Run scripts/build-trace.py first.",
@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     trace = json.loads(trace_path.read_text(encoding="utf-8"))
-    output_path = cc_rsg / args.output_dir / "traceability.md"
+    output_path = codex_rsg / args.output_dir / "traceability.md"
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     total = trace["source_units_total"]

@@ -1,17 +1,17 @@
-# cc-rsg 利用プロジェクト側に作られる作業ディレクトリ
-.cc-rsg/
+# codex-rsg 利用プロジェクト側に作られる作業ディレクトリ
+.codex-rsg/
 
 # 設計議論ドキュメント(社内検証用に手元保管)
 HANDOFF.md
 
-# Claude 向けローカル運用メモ(マシン固有のパス等を含むため非公開)
-CLAUDE.md
-CLAUDE.local.md
+# Codex 向けローカル運用メモ(マシン固有のパス等を含むため非公開)
+CODEX.md
+CODEX.local.md
 
-# Claude Code 関連の作業ファイル
+# Codex 関連の作業ファイル
 outputs/
 logs/
-.claude/settings.local.json
+.codex/settings.local.json
 
 # Python
 __pycache__/

@@ -153,7 +153,7 @@ Questions about security requirements, regulatory compliance, and conformance to
 
 ---
 
-## Category-selection logic (instructions to Claude)
+## Category-selection logic (instructions to Codex)
 
 When a sub-agent raises a question, use this flow to choose the category:
 
@@ -183,11 +183,11 @@ When a question spans multiple categories, choose the dominant one and add the o
 ## Adding custom categories
 
 ### v1 support range
-The initial release does not support adding custom categories through a UI. Users can add them by editing `.cc-rsg/questions.json` manually.
+The initial release does not support adding custom categories through a UI. Users can add them by editing `.codex-rsg/questions.json` manually.
 
 ### Manual procedure
 
-1. Create `.cc-rsg/custom-categories.json`:
+1. Create `.codex-rsg/custom-categories.json`:
 
    ```json
    {
@@ -204,11 +204,11 @@ The initial release does not support adding custom categories through a UI. User
 
 2. Set the `category` field of relevant entries in `questions.json` to the new `id`.
 
-3. During Phase 5 dialogue, Claude treats custom categories on equal footing with the 7 standard categories.
+3. During Phase 5 dialogue, Codex treats custom categories on equal footing with the 7 standard categories.
 
 ### Future extensions
 
-- Interactive custom-category addition via AskUserQuestion
+- Interactive custom-category addition through Codex user dialogue
 - Custom-category templates (a library of commonly used categories)
 
 ---

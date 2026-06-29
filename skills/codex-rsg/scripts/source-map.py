@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-cc-rsg source-map.py
+codex-rsg source-map.py
 
 Scans the target codebase, extracts "source units", and produces
-`.cc-rsg/source-map.json`.
+`.codex-rsg/source-map.json`.
 
 Source-unit definitions are implemented as language-specific regexes.
 Tree-sitter adds dependencies and is not used in v1; we stay with
@@ -19,7 +19,7 @@ traceability:
 Usage:
     python source-map.py \\
         --target ./src \\
-        --output .cc-rsg/source-map.json \\
+        --output .codex-rsg/source-map.json \\
         --exclude-globs '**/test/**,**/vendor/**,**/node_modules/**'
 
 Output schema (source-map.json):
@@ -399,11 +399,11 @@ def build_source_map(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="cc-rsg source map extractor")
+    parser = argparse.ArgumentParser(description="codex-rsg source map extractor")
     parser.add_argument("--target", required=True, help="Target codebase root (directory)")
     parser.add_argument(
         "--output",
-        default=".cc-rsg/source-map.json",
+        default=".codex-rsg/source-map.json",
         help="Output path for source-map.json",
     )
     parser.add_argument(

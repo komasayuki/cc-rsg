@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-cc-rsg build-trace.py
+codex-rsg build-trace.py
 
 Extracts every `[REF: path:Lstart-Lend]` written in drafts/*.md (or
 final/*.md), matches them against the source units in
-`.cc-rsg/source-map.json`, and produces `.cc-rsg/trace.json`.
+`.codex-rsg/source-map.json`, and produces `.codex-rsg/trace.json`.
 
 This produces in one pass:
 - Spec → source citations (the REF the agent wrote, recorded verbatim)
@@ -12,9 +12,9 @@ This produces in one pass:
 - covered / excluded / uncovered aggregation for MECE verification
 
 Usage:
-    python build-trace.py --cc-rsg-dir .cc-rsg [--target-dir-for-required final]
+    python build-trace.py --codex-rsg-dir .codex-rsg [--target-dir-for-required final]
 
-Output schema (.cc-rsg/trace.json):
+Output schema (.codex-rsg/trace.json):
     {
       "schema_version": "0.2.0",
       "generated_at": "<ISO>",
@@ -38,7 +38,7 @@ Output schema (.cc-rsg/trace.json):
       "uncovered_units": ["SRC-NNNN", ...]
     }
 
-Reads `.cc-rsg/exclusions.yaml` to honour explicit exclusions. The YAML
+Reads `.codex-rsg/exclusions.yaml` to honour explicit exclusions. The YAML
 file is optional.
 """
 
@@ -183,11 +183,11 @@ def resolve_refs_to_units(refs: list[dict], units: list[dict]) -> dict[str, list
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="cc-rsg trace builder")
+    parser = argparse.ArgumentParser(description="codex-rsg trace builder")
     parser.add_argument(
-        "--cc-rsg-dir",
-        default=".cc-rsg",
-        help="Path to .cc-rsg/ directory",
+        "--codex-rsg-dir",
+        default=".codex-rsg",
+        help="Path to .codex-rsg/ directory",
     )
     parser.add_argument(
         "--target-dir-for-required",
@@ -197,11 +197,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    cc_rsg = Path(args.cc_rsg_dir)
-    source_map_path = cc_rsg / "source-map.json"
-    drafts_dir = cc_rsg / args.target_dir_for_required
-    output_path = cc_rsg / "trace.json"
-    exclusions_path = cc_rsg / "exclusions.yaml"
+    codex_rsg = Path(args.codex_rsg_dir)
+    source_map_path = codex_rsg / "source-map.json"
+    drafts_dir = codex_rsg / args.target_dir_for_required
+    output_path = codex_rsg / "trace.json"
+    exclusions_path = codex_rsg / "exclusions.yaml"
 
     if not source_map_path.exists():
         print(

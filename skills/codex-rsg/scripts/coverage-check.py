@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-cc-rsg coverage-check.py
+codex-rsg coverage-check.py
 
 Verification script for Phase 4 (Verify). Checks not only inventory
 mentions but also per-chapter quality metrics (REF count, body line
@@ -20,7 +20,7 @@ Checks performed:
 8.  Total `questions.json` count (`--min-questions`)
 9.  Upper bound on the `status: open` ratio after Phase 5 (`--max-open-ratio`)
 10. inventory.covered_by fill rate (`--min-covered-by-fill`)
-11. MECE check (consults `.cc-rsg/trace.json`, `--min-mece-coverage`)
+11. MECE check (consults `.codex-rsg/trace.json`, `--min-mece-coverage`)
 12. **User-custom deliverables**: every filename in
     `goal.json.user_custom_deliverables` must exist in the target directory
     AND have a non-empty body (>= 10 non-blank lines outside code fences).
@@ -35,7 +35,7 @@ are overridable via CLI flags.
 
 Usage:
     python coverage-check.py \\
-      --cc-rsg-dir .cc-rsg \\
+      --codex-rsg-dir .codex-rsg \\
       --target-dir-for-required final \\
       --min-refs-per-chapter 10 \\
       --min-lines-per-chapter 200 \\
@@ -185,9 +185,9 @@ def load_questions(path: Path) -> list[dict[str, Any]]:
     return []
 
 
-def load_source_map_count(cc_rsg_dir: Path) -> int | None:
+def load_source_map_count(codex_rsg_dir: Path) -> int | None:
     """Return the total file count from source-map.json if available (used by min-inventory auto)."""
-    sm = cc_rsg_dir / "source-map.json"
+    sm = codex_rsg_dir / "source-map.json"
     if not sm.exists():
         return None
     try:
@@ -197,14 +197,14 @@ def load_source_map_count(cc_rsg_dir: Path) -> int | None:
         return None
 
 
-def load_trace(cc_rsg_dir: Path) -> dict[str, Any] | None:
-    t = cc_rsg_dir / "trace.json"
+def load_trace(codex_rsg_dir: Path) -> dict[str, Any] | None:
+    t = codex_rsg_dir / "trace.json"
     if not t.exists():
         return None
     return json.loads(t.read_text(encoding="utf-8"))
 
 
-def load_user_custom_deliverables(cc_rsg_dir: Path) -> list[str]:
+def load_user_custom_deliverables(codex_rsg_dir: Path) -> list[str]:
     """Read `goal.json.user_custom_deliverables` if present; return [] otherwise.
 
     These are extra filenames the user explicitly requested in `free_text_notes`
@@ -214,7 +214,7 @@ def load_user_custom_deliverables(cc_rsg_dir: Path) -> list[str]:
     Sources Read) are NOT applied to these files; only existence + non-empty
     body (check 12) is enforced.
     """
-    g = cc_rsg_dir / "goal.json"
+    g = codex_rsg_dir / "goal.json"
     if not g.exists():
         return []
     try:
@@ -482,13 +482,13 @@ def check_required_files(target_dir: Path) -> list[str]:
 # Report construction
 # ----------------------------------------------------------------------------
 
-def detect_depth_mode(cc_rsg_dir: Path) -> str:
+def detect_depth_mode(codex_rsg_dir: Path) -> str:
     """Read goal.json (if present) and return the configured depth_mode.
 
     Returns "comprehensive" when the field is missing — that preserves the
     legacy behaviour for projects that pre-date the outline mode flag.
     """
-    goal_path = cc_rsg_dir / "goal.json"
+    goal_path = codex_rsg_dir / "goal.json"
     if not goal_path.exists():
         return "comprehensive"
     try:
@@ -503,7 +503,7 @@ def detect_depth_mode(cc_rsg_dir: Path) -> str:
 
 
 def build_report(
-    cc_rsg_dir: Path,
+    codex_rsg_dir: Path,
     *,
     target_dir_name: str,
     min_inventory: str | int,
@@ -518,16 +518,16 @@ def build_report(
     min_sources_read_per_chapter: int,
     min_mece_coverage: float,
 ) -> CoverageReport:
-    target_dir = cc_rsg_dir / target_dir_name
-    inventory_path = cc_rsg_dir / "inventory.json"
-    questions_path = cc_rsg_dir / "questions.json"
+    target_dir = codex_rsg_dir / target_dir_name
+    inventory_path = codex_rsg_dir / "inventory.json"
+    questions_path = codex_rsg_dir / "questions.json"
 
     inventory = load_inventory(inventory_path)
     questions = load_questions(questions_path)
     chapters = scan_chapter_files(target_dir)
     inventory_ids = {item.id for item in inventory}
 
-    depth_mode = detect_depth_mode(cc_rsg_dir)
+    depth_mode = detect_depth_mode(codex_rsg_dir)
 
     # backward compatibility: mention detection
     uncovered: list[InventoryItem] = []
@@ -542,7 +542,7 @@ def build_report(
         questions, inventory_ids, chapters
     )
 
-    user_custom = load_user_custom_deliverables(cc_rsg_dir)
+    user_custom = load_user_custom_deliverables(codex_rsg_dir)
     naming_warnings = check_naming_convention(target_dir, user_custom=user_custom)
     missing_required = check_required_files(target_dir)
     user_custom_failures = check_user_custom_deliverables(target_dir, user_custom)
@@ -576,7 +576,7 @@ def build_report(
 
     # inventory min auto
     if min_inventory == "auto":
-        file_count = load_source_map_count(cc_rsg_dir) or 0
+        file_count = load_source_map_count(codex_rsg_dir) or 0
         required_min = max(50, file_count // 20)
     else:
         required_min = int(min_inventory)
@@ -594,7 +594,7 @@ def build_report(
     open_ratio = (open_q / len(questions)) if questions else 0.0
 
     # MECE
-    trace = load_trace(cc_rsg_dir)
+    trace = load_trace(codex_rsg_dir)
     mece_total = mece_covered = mece_excluded = mece_uncovered = 0
     mece_passed = True
     mece_rate = 0.0
@@ -717,7 +717,7 @@ def build_report(
 
 def render_text(report: CoverageReport) -> str:
     lines: list[str] = []
-    lines.append("=== cc-rsg Phase 4 verification report (v2) ===")
+    lines.append("=== codex-rsg Phase 4 verification report (v2) ===")
     lines.append("")
     lines.append(f"[Depth mode] {report.depth_mode}")
     if report.depth_mode != "comprehensive":
@@ -833,8 +833,8 @@ def render_json(report: CoverageReport) -> str:
 # ----------------------------------------------------------------------------
 
 def main() -> int:
-    p = argparse.ArgumentParser(description="cc-rsg Phase 4 verification (v2)")
-    p.add_argument("--cc-rsg-dir", type=Path, default=Path.cwd() / ".cc-rsg")
+    p = argparse.ArgumentParser(description="codex-rsg Phase 4 verification (v2)")
+    p.add_argument("--codex-rsg-dir", type=Path, default=Path.cwd() / ".codex-rsg")
     p.add_argument("--target-dir-for-required", default="final", choices=["drafts", "final"])
     p.add_argument("--output-format", choices=["text", "json"], default="text")
 
@@ -862,7 +862,7 @@ def main() -> int:
 
     try:
         report = build_report(
-            args.cc_rsg_dir,
+            args.codex_rsg_dir,
             target_dir_name=args.target_dir_for_required,
             min_inventory=args.min_inventory,
             max_macro_ratio=args.max_macro_ratio,

@@ -1,6 +1,6 @@
 # Subagent Prompt Reference
 
-Full template for the prompt handed to the sub-agent launched in Phase 3 via the Task tool.
+Full template for the prompt handed to the sub-agent launched in Phase 3.
 
 Sub-agents operate in their own isolated context, so every piece of information they need must be in the prompt. At the same time, excessive information bloats the context and degrades accuracy. This document defines the "necessary and sufficient" line.
 
@@ -14,7 +14,7 @@ The sub-agent prompt is composed of these 7 sections:
 2. **Goal Context** (excerpt)
 3. **Chapter Assignment**
 4. **Inventory** to reference
-5. **Task Instructions**
+5. **Investigation Instructions**
 6. **Output Format**
 7. **Constraints**
 
@@ -30,7 +30,7 @@ Produce a draft of the assigned chapter and report completion to the main agent.
 [1. Role]
 ================================
 - Role: investigation agent (chapter-draft author)
-- Main agent: cc-rsg coordinator
+- Main agent: codex-rsg coordinator
 - Number of other agents running in parallel: {parallel_count}
 - Cross-chapter consistency checks happen separately in Phase 4,
   so focus on accuracy within your assigned chapter.
@@ -81,10 +81,10 @@ Example:
 ]
 
 ================================
-[5. Task instructions]
+[5. Investigation instructions]
 ================================
-1. Use the Read tool to carefully read the source files corresponding to the assigned inventory items.
-2. As needed, use Grep / Glob to explore related code.
+1. Carefully read the source files corresponding to the assigned inventory items.
+2. As needed, use ripgrep and file listing to explore related code.
 3. Generate the chapter body in Markdown.
 4. For every statement, attach a `[REF: file:lines]` citation with precise line ranges.
    - Example: "Users are physically deleted 30 days after withdrawal [REF: src/jobs/UserDeactivationJob.php:34-42]"
@@ -147,7 +147,7 @@ blocked_sections: [{section_name}, ...]
 - Do not mention inventory items outside your assignment (do not encroach on other sub-agents).
 - If you hit a critical question, leave the section as [BLOCKED] and report completion.
   Better to ship the sections you can finish than to stall on perfection.
-- Before fully Read-ing a file, narrow it down with Grep first.
+- Before reading a large file, narrow it down with ripgrep first.
   For files under 100 lines, a full Read is fine.
 - Use WebFetch / WebSearch only to consult the official docs of an external library.
   Do NOT use them for internal code exploration.
@@ -242,7 +242,7 @@ def investigate_chapter(prompt):
 
 ### Pattern 5: blindly Reading the whole file
 - Reading a large file (1000+ lines) in full bloats the context.
-- First narrow with Grep, then Read only the relevant line ranges.
+- First narrow with ripgrep, then read only the relevant line ranges.
 
 ---
 
@@ -268,12 +268,12 @@ def launch_subagents(wbs, goal, inventory):
             parallel_count=len(wbs.chapters),
             output_file_name=chapter.file_name,    # required: handed to the sub-agent
         )
-        task = Task(
+        run = CodexSubagentRun(
             description=f"Investigate chapter: {chapter.chapter_title}",
             prompt=prompt,
             subagent_type="general-purpose"
         )
-        tasks.append(task)
+        tasks.append(run)
 
     # Parallel launch
     results = run_in_parallel(tasks)

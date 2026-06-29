@@ -1,640 +1,182 @@
-# cc-rsg — Claude Code Reverse Spec Generator
+# codex-rsg
 
-> A Claude Code skill that reverse-engineers specification documents from existing codebases
+`codex-rsg` は、既存のコードベースから保守・監査・納品向けの仕様書を生成するための Codex スキルです。
 
-📖 **日本語版は下記にあります** — [Jump to Japanese →](#日本語版)
+コードを起点に、根拠付きの仕様書を段階的に作成します。推測は推測として明示し、ソースコード参照と検証結果を残すことで、実務で確認できる成果物にします。
 
-`cc-rsg` is a general-purpose framework for automatically generating specification documents — for maintenance engineers or end customers — from legacy or active codebases.
+## 目的
 
-It is the **reverse direction** counterpart of `cc-sdd` (Spec Driven Development): while `cc-sdd` goes "spec → code", `cc-rsg` goes "code → spec".
+`codex-rsg` は次の状況で使います。
 
----
+- 仕様書がない既存システムを理解したい
+- 保守担当者向けの設計・実装仕様を整理したい
+- 納品先や監査担当者に提示する説明資料を作りたい
+- 現行コードと既存ドキュメントの差分を把握したい
+- 属人化した知識を、根拠付きの仕様として残したい
 
-## Why This Was Built
+## 基本方針
 
-Legacy system modernization, codebase onboarding for new engineers, deliverable spec docs, internal knowledge consolidation — across all these scenarios, the problem of "we have the code but no reliable specification" is universal.
-
-In the LLM era, asking an AI to "make a spec from this code" produces visually polished documents instantly. But in practice, if that document turns out to be "beautiful fiction filled with guesses", it breaks down in production.
-
-`cc-rsg` prioritizes:
-
-- **Honesty**: Don't hide guesses — mark them explicitly. Show "unresolved items" as a dedicated chapter
-- **Traceability**: Every statement has a source code reference with line numbers
-- **Completeness**: Enumerate all extractable units from the code, mechanically verify coverage
-- **Progressive elaboration**: Recon → skeleton → chapter drafts → verify → dialog refine
-- **Resumability**: Long sessions can be paused and resumed
-
----
-
-## Design Heritage
-
-`cc-rsg` is positioned as the latest generation in the following lineage:
-
-- **KDM (Knowledge Discovery Metamodel, ISO/IEC 19506:2012)**: Language-neutral structured knowledge representation
-- **OMG ADM (Architecture-Driven Modernization)**: MDRE (Model-Driven Reverse Engineering)
-- **Siala & Lano (2025)**: LLM × MDRE empirical integration research
-- **Reversa** (OSS): Modern form of "agent-readable executable specifications"
-- **IBM watsonx Code Assistant for Z / AWS Transform / CAST Imaging**: "Deterministic graph + LLM natural language" hybrid architecture
-
-`cc-rsg` builds on these by maximizing Claude Code features (SKILL.md, subagents, AskUserQuestion, Task) into a general-purpose framework.
-
----
-
-## Installation
-
-### Place into your Claude Code environment
-
-```bash
-# As a project-level skill
-mkdir -p .claude/skills/
-cp -r skills/cc-rsg .claude/skills/
-
-# Or as a user-level skill
-mkdir -p ~/.claude/skills/
-cp -r skills/cc-rsg ~/.claude/skills/
-```
-
-### Verify installation
-
-Launch Claude Code and run `/help` — `cc-rsg` should appear in the skill list.
-
----
-
-## Usage
-
-### Basic Flow
-
-```
-1. Launch Claude Code at the target codebase root
-2. Invoke the cc-rsg skill
-3. Answer the 5-question goal definition (Phase 0)
-4. Review recon results and pick a template (Phase 1)
-5. Review the WBS and inventory (Phase 2)
-6. Wait for parallel subagent investigation (Phase 3)
-7. Review the verification report (Phase 4)
-8. Refine the spec via Question Bank dialogue (Phase 5)
-9. Receive the final deliverables (Phase 6)
-```
-
-### Pause and Resume
-
-Even if you interrupt the session, progress is saved to `.cc-rsg/state.json`. On the next Claude Code launch, a resume message appears with options: continue / rewind / full reset.
-
-### Output Location
-
-A `.cc-rsg/` directory is created at the root of the target project, containing:
-
-```
-.cc-rsg/
-├── state.json          # Progress tracking
-├── goal.json           # Phase 0 goal definition
-├── recon-report.md     # Phase 1 reconnaissance
-├── inventory.json      # All inventory items
-├── wbs.json            # Work breakdown
-├── questions.json      # Question Bank
-├── drafts/             # Per-chapter drafts
-└── final/              # Final deliverables
-```
-
----
-
-## Language
-
-Starting **v0.4.0**, the entire skill bundle (`SKILL.md`, `agents/`, `templates/`, `references/`, and the docstrings/messages of `scripts/`) is **English-base**. The default for `goal.json.output_language` is `"en"`.
-
-Japanese output is fully supported: select `日本語 (Japanese)` in Phase 0 Step 3, and the agent dynamically renders chapter bodies, AskUserQuestion bodies, and progress messages in Japanese while preserving every machine-readable element (`## Sources Read`, `[REF: ...]`, `[CONFIDENCE: ...]`, JSON keys, file slugs, ID prefixes) verbatim in English. See SKILL.md Principle #11 for the full contract.
-
----
-
-## 6+1 Phase State Machine
-
-| Phase | Name | Main Action |
-|-------|------|-------------|
-| 0 | Setup & Goal | 5-question goal definition (scope, reader, granularity), output language |
-| 1 | Recon & Template | Shallow reconnaissance, template selection, **depth mode decision** |
-| 2 | Plan & WBS | Skeleton generation, inventory extraction, WBS (branches on depth mode) |
-| 3 | Investigate | Per-chapter independent sub-agent investigation (comprehensive: STEP A–G / outline: OUT-A–D) |
-| 4 | Verify | Coverage, integrity, 11-item validation with loopback fixes |
-| 5 | Refine via Dialogue | 3-stage (overview / critical clusters / individual) dialog to resolve uncertainty |
-| 6 | Deliver | Output final deliverables to `.cc-rsg/final/` |
-| **6.5** | **Interactive Deep-Dive** | (interactive mode only) On-demand deep-dive chapter generation guided by user |
-
-See [`skills/cc-rsg/SKILL.md`](skills/cc-rsg/SKILL.md) for details.
-
----
-
-## Depth Modes
-
-Three depth modes are selectable at the end of Phase 1, based on codebase scale and reader purpose.
-
-| Mode | Use Case | Chapter Body Format |
-|------|----------|---------------------|
-| **`comprehensive`** | Audit / regulatory compliance — full coverage required | Each chapter: 200+ lines, 10+ `[REF:]` markers, 1+ Mermaid diagram |
-| **`outline`** (recommended default) | General use, large codebases | Enumerated tables of Modules / Entities / Actions / Data / Dependencies + Mermaid + deep-dive candidate lists |
-| **`interactive`** | Team reference, iterative refinement | Same as outline + Phase 6.5 accepts user-directed deep-dives |
-
-For codebases of 200 files or fewer, `comprehensive` is auto-selected. Above that threshold, the user is prompted to choose.
-
-In `outline` / `interactive` modes, each table cell is mandatorily tagged with a **Confidence label** (🟢 VERIFIED / 🟡 INFERRED / 🔴 ASSUMED) to clearly distinguish guesses from confirmed facts. Deep-dive candidates are auto-selected based on 🔴 ASSUMED density, top-decile complexity, and business-critical keyword matches (auth / payment / permission / etc.).
-
----
-
-## Supported Languages and Typical Units
-
-`references/inventory-units.md` covers the following languages:
-
-- PHP (Laravel / Symfony / CakePHP, etc.)
-- COBOL (+ JCL)
-- Python (Django / Flask / FastAPI, etc.)
-- Java / Kotlin (Spring Boot, etc.)
-- JavaScript / TypeScript (Express / Next.js / NestJS / Expo / React Native / React, etc.)
-- C# (ASP.NET Core, etc.)
-- Go
-- **Ruby on Rails**: 14-unit catalog covering Controller / Model / Concern / Service / Job / Mailer / Helper / Lib / Migration / Route / View / JS module / config / Mailer template
-
-Overview-table definitions for `outline` mode are in `references/outline-tables.md`, providing ripgrep-based exhaustive-enumeration patterns for 6 stacks: Ruby/Rails, Python/Django, JS/TS/React, Go, Java/Kotlin (Spring Boot).
-
-Dedicated extraction guides are provided for major frameworks:
-
-- **Flask**: Blueprints, view functions, hooks, Jinja2 templates, Flask-WTF forms, Flask-SQLAlchemy models, CLI commands
-- **FastAPI**: APIRouter, Pydantic schemas, Dependencies, Background tasks, Middleware, Exception handlers, Security schemes
-- **Next.js** (App Router / Pages Router): page / route / layout / Server Action / Middleware, with mixed-router support
-- **Expo / React Native**: Screens, Navigators, native modules, `app.json` / `eas.json`, permissions, Managed / Bare Workflow detection
-
-Inventory **granularity rules** are also built in: minimum count (`max(50, file_count // 20)`) and macro-unit ratio caps are mechanically enforced by the Phase 4 verification script.
-
-Unsupported languages or frameworks can be added on request via GitHub Issues.
-
----
-
-## Templates
-
-Initial set of 4 templates included:
-
-- **Web Application Spec** (`templates/web-app.md`)
-- **Batch System Spec** (`templates/batch-system.md`)
-- **API Service Spec** (`templates/api-service.md`)
-- **Library/SDK Spec** (`templates/library-sdk.md`)
-
-Users can also bring their own templates.
-
----
-
-## Question Bank
-
-`cc-rsg` accumulates questions raised during investigation in `.cc-rsg/questions.json`.
-
-### 7 Standard Categories
-
-1. **business_rule**
-2. **architecture_decision**
-3. **data_model_intent**
-4. **external_integration**
-5. **naming_history**
-6. **operational_requirement**
-7. **security_compliance**
-
-### Severity
-
-- **critical**: Chapter cannot be written without resolving this
-- **important**: Can be written by guess but with low confidence
-- **nice-to-have**: Detail-level refinement
-
-### Unanswerable Questions
-
-Questions that will never get an answer ("the SME left the company", "no one remembers the historical context") are marked as `abandoned` and explicitly recorded in the "Unresolved Items" chapter of the final spec.
-
-This is the foundation of the spec's trustworthiness.
-
----
-
-## Directory Structure
-
-```
-cc-rsg/
-├── README.md
-├── LICENSE
-├── .gitignore
-└── skills/
-    └── cc-rsg/
-        ├── SKILL.md
-        ├── agents/
-        │   └── chapter-investigator.md  # Per-chapter sub-agent definition
-        ├── references/
-        │   ├── inventory-units.md       # Language units + granularity rules + Rails catalog
-        │   ├── outline-tables.md        # Overview-table definitions for outline mode (6 stacks)
-        │   ├── template-catalog.md
-        │   ├── question-categories.md
-        │   ├── verification-checklists.md
-        │   └── subagent-prompt.md
-        ├── templates/
-        │   ├── web-app.md
-        │   ├── batch-system.md
-        │   ├── api-service.md
-        │   └── library-sdk.md
-        ├── variants/
-        │   └── B/                       # Optional Context Optimization mode B
-        │       ├── README.md            # When and how to activate mode B
-        │       ├── SKILL.phase3-stepG.md  # Phase 3 STEP G override
-        │       └── chapter-investigator.md  # Mode-B sub-agent (return-value contract)
-        └── scripts/
-            ├── source-map.py            # Phase 2: source unit auto-extraction
-            ├── build-trace.py           # End of Phase 3 / Phase 4: build trace.json from [REF:] markers
-            ├── build-traceability.py    # Phase 6: generate traceability.md
-            └── coverage-check.py        # Phase 4: multi-item verification (comprehensive / outline modes)
-```
-
----
-
-## Status
-
-Currently **v0.5.0** (intent-vs-delivery enforcement + post-pilot quality hardening).
-
-### Known Limitations
-
-- Custom category addition requires manual JSON editing (UI mechanism is a future extension)
-- MCP integration is not implemented (designed for standalone Claude Code)
-- Slash command options (`--restart`, etc.) are not implemented
-
-### Roadmap (tentative)
-
-- ~~v0.2: Enforce chapter file naming and required files; naming/required-file checks in the verification script~~ (done)
-- ~~v0.2: Per-chapter sub-agent delegation, Phase 4 loopback verification, granularity rules, Rails catalog, output-language selection~~ (done)
-- ~~v0.3: Depth modes (comprehensive / outline / interactive), Phase 6.5 interactive deep-dive, outline-tables.md~~ (done)
-- ~~v0.4: English-base migration of the entire skill bundle; bilingual output via `output_language`; README flipped to English-first~~ (done)
-- ~~v0.5: Mermaid styling contract (host-themed palette), `user_custom_deliverables` enforcement, strict `[REF: path:line]` format, Phase 5 skip prevention, intent-vs-delivery audit, optional Context Optimization mode B variant~~ (done)
-- v0.6: UI for custom categories, templates added based on user feedback
-- v1.0: Stable release after several real-project applications
-
----
-
-## Preprint / Citation
-
-The design rationale, intellectual lineage, and implementation decisions of this skill are detailed in the following preprint. Please cite when referring to this work in publications or talks.
-
-> **Preprint**: https://zenodo.org/records/20541685
-
----
-
-## License
-
-MIT License. See [LICENSE](LICENSE).
-
----
-
-## Contributing
-
-Feedback, template requests, and bug reports are welcome via GitHub Issues.
-
-Particularly welcome contributions:
-
-- Inventory unit definitions for new languages/frameworks
-- New templates (DWH, ML pipeline, IaC, mobile, etc.)
-- Verification checklist additions
-- Real-project application reports
-
----
-
-## Related Projects
-
-- **cc-sdd**: Spec Driven Development. The counterpart concept of `cc-rsg`
-- **Reversa**: Similar OSS with a 5-phase pipeline
-
----
-
-## Acknowledgments
-
-The design draws significant inspiration from:
-
-- The OMG community that standardized KDM (ISO/IEC 19506:2012)
-- sandeco, the author of Reversa
-- Siala & Lano (2025) "LLM4Models" paper
-- Thoughtworks' review articles on AI-generated specifications
-
----
-
-> "An honest spec with visible holes is more practically valuable than a polished spec full of fiction."
-> — from the `cc-rsg` design principles
-
----
----
-
-# 日本語版
-
-# cc-rsg — Claude Code Reverse Spec Generator
-
-> 既存のコードベースから仕様書を逆生成(リバースエンジニアリング)するための Claude Code スキル
-
-📖 **English version is at the top** — [Jump to English →](#cc-rsg--claude-code-reverse-spec-generator)
-
-`cc-rsg` は、レガシーまたは現役のコードベースから、メンテナンス担当者あるいは納品先顧客に向けた仕様書を自動生成するための汎用フレームワークです。
-
-「コード → 仕様」の **reverse 方向** を担うスキルであり、`cc-sdd`(Spec Driven Development、仕様駆動開発)の対概念として位置づけられています。
-
----
-
-## なぜ作ったのか
-
-レガシーシステムのモダナイゼーション、新規参画エンジニアによるコードベース理解、納品物としての仕様書整備、社内ナレッジ整備 — これらの場面で「コードはあるが仕様書がない / 信頼できない」という課題は普遍的です。
-
-LLM時代になり、AIに「このコードから仕様書を作って」と頼むだけで一見綺麗な仕様書が生成されるようになりました。しかし実務では、その仕様書が「推測で埋められた美しいフィクション」だった場合、本番で破綻します。
-
-`cc-rsg` は以下を最優先します。
-
-- **正直さ**: 推測した部分は隠さず明示する。「未確定事項」を独立した章として示す
-- **トレーサビリティ**: すべての記述にソースコードの行番号付き参照を付ける
-- **抜け漏れ防止**: コードから抽出可能な単位を全件列挙し、機械的にカバレッジを検証する
-- **段階的詳細化**: 偵察 → スケルトン → 章ドラフト → 検証 → 対話精緻化、と段階を踏む
-- **再開可能性**: 長時間のセッションを中断・再開できる
-
----
-
-## 設計の系譜
-
-`cc-rsg` の設計は以下の系譜の最新世代として位置づけられます。
-
-- **KDM(Knowledge Discovery Metamodel、ISO/IEC 19506:2012)**: 言語非依存の中立的な構造化知識表現
-- **OMG ADM(Architecture-Driven Modernization)**: MDRE(Model-Driven Reverse Engineering)
-- **Siala & Lano (2025)**: LLM × MDRE の統合実証研究
-- **Reversa**(OSS): エージェント可読な実行可能仕様という現代的形態
-- **IBM watsonx Code Assistant for Z / AWS Transform / CAST Imaging**: 「決定論的グラフ + LLM自然言語化」のハイブリッドアーキテクチャ
-
-`cc-rsg` はこれらを踏まえ、Claude Code の機能(SKILL.md、subagents、AskUserQuestion、Task)を最大限活用したフレームワークとして設計されています。
-
----
+- **根拠を残す**: 仕様書本文には `[REF: path:start-end]` 形式でソースコード参照を付ける
+- **推測を隠さない**: `[CONFIDENCE: ...]`、`[ASSUMED: ...]`、`[ASK SME]` で確度を明示する
+- **抜け漏れを検証する**: 抽出したインベントリと仕様書の対応を機械的に確認する
+- **段階的に深める**: 偵察、構成設計、章ごとの調査、検証、対話による精緻化の順に進める
+- **中断と再開に対応する**: 作業状態を `.codex-rsg/state.json` に保存する
 
 ## インストール
 
-### Claude Code 環境に配置
+プロジェクト単位で使う場合:
 
 ```bash
-# プロジェクトのスキルとして配置する場合
-mkdir -p .claude/skills/
-cp -r skills/cc-rsg .claude/skills/
-
-# または、ユーザーレベルのスキルとして配置する場合
-mkdir -p ~/.claude/skills/
-cp -r skills/cc-rsg ~/.claude/skills/
+mkdir -p .codex/skills/
+cp -r skills/codex-rsg .codex/skills/
 ```
 
-### 動作確認
+ユーザー単位で使う場合:
 
-Claude Code を起動し、`/help` でスキル一覧に `cc-rsg` が表示されれば成功。
-
----
+```bash
+mkdir -p ~/.codex/skills/
+cp -r skills/codex-rsg ~/.codex/skills/
+```
 
 ## 使い方
 
-### 基本フロー
+対象コードベースのルートで Codex を開き、`codex-rsg` を指定して仕様書生成を依頼します。
 
-```
-1. 対象コードベースのルートで Claude Code を起動
-2. cc-rsg スキルを呼び出す
-3. ゴール定義5問に回答(Phase 0)
-4. 偵察結果を確認しテンプレート選定(Phase 1)
-5. WBS と インベントリをレビュー(Phase 2)
-6. サブエージェントによる並列調査を待つ(Phase 3)
-7. 検証レポートを確認(Phase 4)
-8. Question Bank の対話で仕様を精緻化(Phase 5)
-9. 最終成果物を受け取る(Phase 6)
-```
+基本の流れ:
 
-### 中断と再開
+1. 対象プロジェクトと出力言語を確認する
+2. 読者、用途、粒度、重視観点、既存ドキュメントの扱いを決める
+3. コードベースを浅く調査し、仕様書テンプレートを選ぶ
+4. インベントリと作業分解を作成する
+5. 章ごとにソースコードを調査してドラフトを書く
+6. カバレッジ、参照形式、未解決事項を検証する
+7. 利用者との対話で不確実な点を解消する
+8. 最終成果物を `.codex-rsg/final/` に出力する
 
-セッションを中断しても、`.cc-rsg/state.json` に進捗が保存されます。次回 Claude Code 起動時に再開メッセージが表示され、続きから / 巻き戻し / 全リセット のいずれかを選択できます。
+## 出力先
 
-### 出力場所
+対象プロジェクトの直下に `.codex-rsg/` が作成されます。
 
-利用プロジェクトの直下に `.cc-rsg/` ディレクトリが作成され、以下が保存されます。
-
-```
-.cc-rsg/
-├── state.json          # 進捗管理
-├── goal.json           # Phase 0 のゴール定義
-├── recon-report.md     # Phase 1 の偵察結果
-├── inventory.json      # 全インベントリ項目
-├── wbs.json            # 作業分解
-├── questions.json      # Question Bank
-├── drafts/             # 各章のドラフト
-└── final/              # 最終成果物
+```text
+.codex-rsg/
+├── state.json
+├── goal.json
+├── recon-report.md
+├── inventory.json
+├── wbs.json
+├── questions.json
+├── source-map.json
+├── trace.json
+├── drafts/
+└── final/
 ```
 
----
+主な成果物:
 
-## 言語 (Language)
+- `final/00-metadata.md`: 生成条件と対象情報
+- `final/*.md`: 仕様書の各章
+- `final/99-unresolved.md`: 未確定事項
+- `final/traceability.md`: 仕様書とソースコードの対応表
 
-**v0.4.0** から、スキル本体一式 (`SKILL.md` / `agents/` / `templates/` / `references/` / `scripts/` の docstring・メッセージ) は **英語ベース** になりました。`goal.json.output_language` のデフォルトは `"en"` です。
+## フェーズ
 
-日本語出力は引き続き完全サポート: Phase 0 Step 3 で `日本語 (Japanese)` を選択すると、章本文・AskUserQuestion 質問文・進捗メッセージ等の自然言語出力が日本語で動的に生成されます。ただし機械可読要素 (`## Sources Read`、`[REF: ...]`、`[CONFIDENCE: ...]`、JSON キー、ファイル名 slug、ID prefix 等) は言語に関わらず英語固定です。詳細は SKILL.md の Principle #11 を参照。
+| Phase | 名称 | 主な内容 |
+|---|---|---|
+| 0 | Setup & Goal | 対象範囲、読者、用途、粒度、出力言語を確定 |
+| 1 | Recon & Template | コードベースを調査し、テンプレートと深度を選定 |
+| 2 | Plan & WBS | インベントリ、章構成、作業分解を作成 |
+| 3 | Investigate | 章ごとにソースコードを読み、ドラフトを作成 |
+| 4 | Verify | 参照、網羅性、品質条件、未解決事項を検証 |
+| 5 | Refine via Dialogue | 利用者との対話で疑問点を解消 |
+| 6 | Deliver | 最終仕様書と対応表を出力 |
+| 6.5 | Interactive Deep-Dive | 必要な章だけ追加で深掘り |
 
----
+## 深度モード
 
-## 6+1フェーズ状態マシン
+| モード | 用途 | 章の形式 |
+|---|---|---|
+| `comprehensive` | 監査、規制対応、完全な網羅が必要な場合 | 章ごとの詳細調査、十分な参照、図表を含む |
+| `outline` | 大規模コードベースの全体把握 | 一覧表、構成図、深掘り候補を中心に整理 |
+| `interactive` | 継続的に参照しながら必要箇所を深掘り | `outline` に加えて追加調査を受け付ける |
 
-| Phase | 名称 | 主な動作 |
-|-------|------|---------|
-| 0 | Setup & Goal | ゴール定義5問で対象範囲・読者・粒度を確定、出力言語選択 |
-| 1 | Recon & Template | 浅い偵察を行い、仕様書テンプレートを選定、**depth モード判定** |
-| 2 | Plan & WBS | スケルトン生成、インベントリ抽出、WBS分割(depth モードで章構成分岐) |
-| 3 | Investigate | サブエージェントで各章を独立調査(comprehensive: STEP A〜G / outline: OUT-A〜D) |
-| 4 | Verify | カバレッジ・整合性・11項目検証・ループバック修正 |
-| 5 | Refine via Dialogue | 3段階(全体像/criticalクラスタ/個別)対話で不確実性を解消 |
-| 6 | Deliver | 最終成果物を `.cc-rsg/final/` に出力 |
-| **6.5** | **Interactive Deep-Dive** | (interactive モード時のみ) 利用者の指示で深掘り章を on-demand 生成 |
+200ファイル以下のコードベースでは `comprehensive` を標準とします。200ファイルを超える場合は、目的に合わせて深度を選びます。
 
-詳細は [`skills/cc-rsg/SKILL.md`](skills/cc-rsg/SKILL.md) を参照してください。
+## 対応範囲
 
----
+インベントリ抽出の参照定義は [skills/codex-rsg/references/inventory-units.md](skills/codex-rsg/references/inventory-units.md) にあります。
 
-## Depth モード
+主な対象:
 
-対象コードベースの規模・読者用途に応じて、Phase 1 末尾で以下3つの深度モードから選択します。
-
-| モード | 用途 | 章本文の形 |
-|-------|------|----------|
-| **`comprehensive`** | 監査・規制対応など完全網羅が必要な場合 | 各章 200 行以上、`[REF:]` 10件以上、Mermaid 1個以上 |
-| **`outline`** (推奨デフォルト) | 通常用途、大規模コードベース | Modules / Entities / Actions / Data / Dependencies の **概観テーブル全列挙** + Mermaid + 深掘り候補リスト |
-| **`interactive`** | チームで継続参照、対話的に詳細化 | outline と同じ + Phase 6.5 で利用者指示の深掘りを受付 |
-
-200 ファイル以下のコードベースでは `comprehensive` が自動選択され、200 ファイル超では利用者に選択を促します。
-
-`outline` / `interactive` モードでは、各表セルに **Confidence ラベル** (🟢 VERIFIED / 🟡 INFERRED / 🔴 ASSUMED) が必須付与され、推測と確認済みを明示的に区別します。深掘り候補は 🔴 ASSUMED の多い行、複雑度上位 10%、business-critical キーワード(auth / payment / permission 等) で自動選定されます。
-
----
-
-## 対応言語と典型単位
-
-`references/inventory-units.md` で以下の言語をカバーしています。
-
-- PHP(Laravel / Symfony / CakePHP 等)
-- COBOL(+ JCL)
-- Python(Django / Flask / FastAPI 等)
-- Java / Kotlin(Spring Boot 等)
-- JavaScript / TypeScript(Express / Next.js / NestJS / Expo / React Native / React 等)
-- C#(ASP.NET Core 等)
+- PHP
+- COBOL と JCL
+- Python
+- Java と Kotlin
+- JavaScript と TypeScript
+- C#
 - Go
-- **Ruby on Rails**: Controller / Model / Concern / Service / Job / Mailer / Helper / Lib / Migration / Route / View / JS module / config / Mailer template の14単位カタログ
+- Ruby on Rails
 
-`outline` モード用の概観テーブル定義は `references/outline-tables.md` にあり、Ruby/Rails、Python/Django、JS/TS/React、Go、Java/Kotlin(Spring Boot) の6言語について「どの ripgrep パターンで全列挙するか」を機械化しています。
-
-主要フレームワークについては個別の抽出ガイドを用意しています。
-
-- **Flask**: Blueprint、View function、Hook、Jinja2 テンプレート、Flask-WTF Form、Flask-SQLAlchemy Model、CLI コマンド
-- **FastAPI**: APIRouter、Pydantic スキーマ、Dependency、Background Task、Middleware、Exception handler、Security scheme
-- **Next.js**(App Router / Pages Router): page / route / layout / Server Action / Middleware、両 Router の混在対応
-- **Expo / React Native**: Screen、Navigator、ネイティブモジュール、`app.json` / `eas.json`、パーミッション、Managed / Bare Workflow 判別
-
-加えて、インベントリの **粒度規定** が組み込まれており、最低件数 (`max(50, file_count // 20)`)・マクロ単位禁止比率を Phase 4 検証で機械的にチェックします。
-
-未対応言語・フレームワークは利用者要望で随時追加していきます(GitHub Issues)。
-
----
+概要表の定義は [skills/codex-rsg/references/outline-tables.md](skills/codex-rsg/references/outline-tables.md) にあります。
 
 ## テンプレート
 
-初期セットとして以下4種類を同梱しています。
+同梱テンプレート:
 
-- **Webアプリケーション仕様書** (`templates/web-app.md`)
-- **バッチ処理システム仕様書** (`templates/batch-system.md`)
-- **APIサービス仕様書** (`templates/api-service.md`)
-- **ライブラリ/SDK仕様書** (`templates/library-sdk.md`)
+- [Webアプリケーション仕様書](skills/codex-rsg/templates/web-app.md)
+- [バッチ処理システム仕様書](skills/codex-rsg/templates/batch-system.md)
+- [APIサービス仕様書](skills/codex-rsg/templates/api-service.md)
+- [ライブラリ・SDK仕様書](skills/codex-rsg/templates/library-sdk.md)
 
-利用者が自前のテンプレートを持参することも可能です。
+利用者が指定したテンプレートも使えます。
 
----
+## 質問管理
 
-## Question Bank
+調査中に発生した疑問は `.codex-rsg/questions.json` に保存します。
 
-`cc-rsg` は調査中に湧いた疑問を構造化して `.cc-rsg/questions.json` に蓄積します。
+標準カテゴリ:
 
-### 7標準カテゴリ
+1. `business_rule`
+2. `architecture_decision`
+3. `data_model_intent`
+4. `external_integration`
+5. `naming_history`
+6. `operational_requirement`
+7. `security_compliance`
 
-1. **business_rule**(業務ルール)
-2. **architecture_decision**(アーキテクチャ判断)
-3. **data_model_intent**(データモデル意図)
-4. **external_integration**(外部システム連携)
-5. **naming_history**(命名・歴史的経緯)
-6. **operational_requirement**(運用要件)
-7. **security_compliance**(セキュリティ・コンプライアンス)
+深刻度:
 
-### 深刻度
+- `critical`: 解消しないと章を書けない
+- `important`: 推測で書けるが確度が低い
+- `nice-to-have`: 仕様の精度を上げるための確認事項
 
-- **critical**: この疑問が解消されないと章が書けない
-- **important**: 推測で書けるが、確度が低い
-- **nice-to-have**: 細部の精緻化に関わる
+回答できない疑問は `abandoned` として扱い、最終仕様書の未確定事項に記録します。
 
-### 回答不能な疑問
+## ディレクトリ構成
 
-「SMEが退職した」「歴史的経緯を知る人がもういない」など永遠に答えが出ない疑問は `abandoned` としてマークし、最終仕様書の「未確定事項」章に明示的に記載します。
-
-これは仕様書の信頼性を担保する根幹です。
-
----
-
-## ディレクトリ構造
-
-```
-cc-rsg/
+```text
+codex-rsg/
 ├── README.md
 ├── LICENSE
 ├── .gitignore
 └── skills/
-    └── cc-rsg/
+    └── codex-rsg/
         ├── SKILL.md
         ├── agents/
-        │   └── chapter-investigator.md  # 章単位サブエージェント定義
         ├── references/
-        │   ├── inventory-units.md       # 言語別単位 + 粒度規定 + Rails カタログ
-        │   ├── outline-tables.md        # outline モード用の概観テーブル定義(6言語)
-        │   ├── template-catalog.md
-        │   ├── question-categories.md
-        │   ├── verification-checklists.md
-        │   └── subagent-prompt.md
+        ├── scripts/
         ├── templates/
-        │   ├── web-app.md
-        │   ├── batch-system.md
-        │   ├── api-service.md
-        │   └── library-sdk.md
-        ├── variants/
-        │   └── B/                       # オプションの Context Optimization mode B
-        │       ├── README.md            # mode B の使いどころと活性化方法
-        │       ├── SKILL.phase3-stepG.md  # Phase 3 STEP G の上書き
-        │       └── chapter-investigator.md  # mode B 用 sub-agent(return-value 契約)
-        └── scripts/
-            ├── source-map.py            # Phase 2: ソースユニット自動抽出
-            ├── build-trace.py           # Phase 3末/Phase 4: [REF:] からの trace.json 生成
-            ├── build-traceability.py    # Phase 6: traceability.md 生成
-            └── coverage-check.py        # Phase 4: 多項目検証(comprehensive / outline モード対応)
+        └── variants/
 ```
 
----
+## 検証スクリプト
 
-## 開発状況
+`skills/codex-rsg/scripts/` には、生成物を検証するための補助スクリプトがあります。
 
-現在 **v0.5.0**(intent-vs-delivery 検証 + 試験運用フィードバックの品質強化)。
-
-### 既知の制約
-
-- カスタムカテゴリ追加は手動JSON編集のみ(UI機構は将来拡張)
-- MCP統合は未実装(Claude Code 単体動作を前提)
-- スラッシュコマンドのオプション(`--restart` 等)は未実装
-
-### ロードマップ(暫定)
-
-- ~~v0.2: 章ファイル命名規約と必須3ファイルの強制化、検証スクリプトに命名チェック追加~~(済)
-- ~~v0.2: 章単位サブエージェント delegation、Phase 4 ループバック検証、粒度規定、Rails カタログ、出力言語選択~~(済)
-- ~~v0.3: depth モード(comprehensive / outline / interactive)、Phase 6.5 対話深掘りモード、outline-tables.md~~(済)
-- ~~v0.4: スキル本体一式の英語ベース化、`output_language` によるバイリンガル出力、README 英語先頭化~~(済)
-- ~~v0.5: Mermaid 配色契約(ホストテーマパレット)、`user_custom_deliverables` 強制化、strict `[REF: path:line]` 形式、Phase 5 skip 防止、intent-vs-delivery 監査、Context Optimization mode B(オプション)~~(済)
-- v0.6: カスタムカテゴリのUI追加、利用フィードバックを受けたテンプレート追加
-- v1.0: 数件の実プロジェクト適用後、安定版として公開
-
----
-
-## プレプリント / Citation
-
-本スキルの設計思想・系譜・実装上の意思決定については以下のプレプリントに詳述しています。論文・発表で言及される場合は引用ください。
-
-> **Preprint**: https://zenodo.org/records/20541685
-
----
+- `source-map.py`: ソース単位を抽出して `source-map.json` を作成
+- `build-trace.py`: `[REF: ...]` から `trace.json` を作成
+- `build-traceability.py`: `traceability.md` を作成
+- `coverage-check.py`: 章品質、参照、網羅性、質問状態を検証
 
 ## ライセンス
 
-MIT License。詳細は [LICENSE](LICENSE) を参照。
-
----
-
-## Contributing
-
-利用フィードバック・テンプレート追加要望・バグ報告は GitHub Issues にて受け付けます。
-
-特に以下の貢献を歓迎します。
-
-- 新しい言語・フレームワークのインベントリ単位定義
-- 新しいテンプレート(DWH、機械学習パイプライン、IaC、モバイルアプリ 等)
-- 検証チェックリストの拡充
-- 実プロジェクト適用例のレポート
-
----
-
-## 関連プロジェクト
-
-- **cc-sdd**: Spec Driven Development(仕様駆動開発)。`cc-rsg` の対概念
-- **Reversa**: 類似OSS。5フェーズパイプライン
-
----
-
-## 謝辞
-
-設計思想にあたり、以下の先行研究・実装から多大な示唆を受けました。
-
-- KDM(ISO/IEC 19506:2012)を策定した OMG コミュニティ
-- Reversa の作者 sandeco 氏
-- Siala & Lano (2025) "LLM4Models" 論文
-- Thoughtworks の AI 仕様書生成に関するレビュー記事
-
----
-
-> "綺麗で完成度の高い仕様書よりも、正直で穴が見えている仕様書のほうが実務的価値が高い。"
-> — `cc-rsg` 設計原則より
+MIT License。詳細は [LICENSE](LICENSE) を参照してください。
